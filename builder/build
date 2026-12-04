@@ -81,6 +81,23 @@ ldconfig
 popd > /dev/null
 
 # -----------------------------------------------------------------------------
+# Building poly packet forwarder for V2 in native (SPI) mode
+# -----------------------------------------------------------------------------
+
+print_header "Building UDP Poly Packet Forwarder for V2 NATIVE"
+clone_and_patch https://github.com/Lora-net/lora_gateway.git v5.0.1
+pushd lora_gateway >> /dev/null
+echo "CFG_SPI= native" >> libloragw/library.cfg
+make clean all
+popd > /dev/null
+clone_patch_and_make https://github.com/vanderfred/poly_packet_forwarder.git master
+mkdir -p artifacts/v2/poly-native
+cp poly_packet_forwarder/poly_pkt_fwd/poly_pkt_fwd artifacts/v2/native/
+rm -rf lora_gateway poly_packet_forwarder
+
+exit
+
+# -----------------------------------------------------------------------------
 # Building packet forwarder for V2 in native (SPI) mode
 # -----------------------------------------------------------------------------
 

@@ -1,0 +1,213 @@
+diff --git a/beacon_pkt_fwd/Makefile b/beacon_pkt_fwd/Makefile
+index b98925b..c070ce6 100644
+--- a/beacon_pkt_fwd/Makefile
++++ b/beacon_pkt_fwd/Makefile
+@@ -36,17 +36,17 @@ LGW_INC += $(LGW_PATH)/inc/loragw_gps.h
+ ### Linking options
+ 
+ ifeq ($(CFG_SPI),native)
+-  LIBS := -lloragw -lrt -lpthread
++  LIBS := -lloragw -lrt -lpthread -lm
+ else ifeq ($(CFG_SPI),ftdi)
+-  LIBS := -lloragw -lrt -lpthread -lmpsse
++  LIBS := -lloragw -lrt -lpthread -lmpsse -lm
+ else ifeq ($(CFG_SPI),mac)
+   $(error [error] Option mac not supported for SPI here)
+ else
+   # keep compatibility with SX1301 HAL version 1.2.x and bellow
+   ifeq ($(LGW_PHY),native)
+-    LIBS := -lloragw -lrt -lpthread
++    LIBS := -lloragw -lrt -lpthread -lm
+   else ifeq ($(LGW_PHY),ftdi)
+-    LIBS := -lloragw -lrt -lpthread -lmpsse
++    LIBS := -lloragw -lrt -lpthread -lmpsse -lm
+   else ifeq ($(LGW_PHY),mac)
+     $(error [error] Option mac not supported for SPI here)
+   else
+diff --git a/beacon_pkt_fwd/src/beacon_pkt_fwd.c b/beacon_pkt_fwd/src/beacon_pkt_fwd.c
+index b3a2361..e896520 100644
+--- a/beacon_pkt_fwd/src/beacon_pkt_fwd.c
++++ b/beacon_pkt_fwd/src/beacon_pkt_fwd.c
+@@ -2050,6 +2050,7 @@ void thread_gps(void) {
+ 	/* variables for PPM pulse GPS synchronization */
+ 	enum gps_msg latest_msg; /* keep track of latest NMEA message parsed */
+ 	struct timespec utc_time; /* UTC time associated with PPS pulse */
++    struct timespec ppm_gps;
+ 	uint32_t trig_tstamp; /* concentrator timestamp associated with PPM pulse */
+ 	
+ 	/* position variable */
+@@ -2078,7 +2079,7 @@ void thread_gps(void) {
+ 		if (latest_msg == NMEA_RMC) { /* trigger sync only on RMC frames */
+ 			
+ 			/* get UTC time for synchronization */
+-			i = lgw_gps_get(&utc_time, NULL, NULL);
++			i = lgw_gps_get(&utc_time, &ppm_gps, NULL, NULL);
+ 			if (i != LGW_GPS_SUCCESS) {
+ 				MSG("WARNING: [gps] could not get UTC time from GPS\n");
+ 				continue;
+@@ -2105,7 +2106,7 @@ void thread_gps(void) {
+ 			
+ 			/* try to update time reference with the new UTC & timestamp */
+ 			pthread_mutex_lock(&mx_timeref);
+-			i = lgw_gps_sync(&time_reference_gps, trig_tstamp, utc_time);
++			i = lgw_gps_sync(&time_reference_gps, trig_tstamp, utc_time,ppm_gps);
+ 			pthread_mutex_unlock(&mx_timeref);
+ 			if (i != LGW_GPS_SUCCESS) {
+ 				MSG("WARNING: [gps] GPS out of sync, keeping previous time reference\n");
+@@ -2113,7 +2114,7 @@ void thread_gps(void) {
+ 			}
+ 			
+ 			/* update gateway coordinates */
+-			i = lgw_gps_get(NULL, &coord, &gpserr);
++			i = lgw_gps_get(NULL, NULL, &coord, &gpserr);
+ 			pthread_mutex_lock(&mx_meas_gps);
+ 			if (i == LGW_GPS_SUCCESS) {
+ 				gps_coord_valid = true;
+diff --git a/gps_pkt_fwd/Makefile b/gps_pkt_fwd/Makefile
+index ea8873f..cf7176a 100644
+--- a/gps_pkt_fwd/Makefile
++++ b/gps_pkt_fwd/Makefile
+@@ -36,17 +36,17 @@ LGW_INC += $(LGW_PATH)/inc/loragw_gps.h
+ ### Linking options
+ 
+ ifeq ($(CFG_SPI),native)
+-  LIBS := -lloragw -lrt -lpthread
++  LIBS := -lloragw -lrt -lpthread -lm
+ else ifeq ($(CFG_SPI),ftdi)
+-  LIBS := -lloragw -lrt -lpthread -lmpsse
++  LIBS := -lloragw -lrt -lpthread -lmpsse -lm
+ else ifeq ($(CFG_SPI),mac)
+   $(error [error] Option mac not supported for SPI here)
+ else
+   # keep compatibility with SX1301 HAL version 1.2.x and bellow
+   ifeq ($(LGW_PHY),native)
+-    LIBS := -lloragw -lrt -lpthread
++    LIBS := -lloragw -lrt -lpthread -lm
+   else ifeq ($(LGW_PHY),ftdi)
+-    LIBS := -lloragw -lrt -lpthread -lmpsse
++    LIBS := -lloragw -lrt -lpthread -lmpsse -lm
+   else ifeq ($(LGW_PHY),mac)
+     $(error [error] Option mac not supported for SPI here)
+   else
+diff --git a/gps_pkt_fwd/src/gps_pkt_fwd.c b/gps_pkt_fwd/src/gps_pkt_fwd.c
+index 57ffc7b..e71ce78 100644
+--- a/gps_pkt_fwd/src/gps_pkt_fwd.c
++++ b/gps_pkt_fwd/src/gps_pkt_fwd.c
+@@ -1851,6 +1851,7 @@ void thread_gps(void) {
+ 	/* variables for PPM pulse GPS synchronization */
+ 	enum gps_msg latest_msg; /* keep track of latest NMEA message parsed */
+ 	struct timespec utc_time; /* UTC time associated with PPS pulse */
++    struct timespec ppm_gps;
+ 	uint32_t trig_tstamp; /* concentrator timestamp associated with PPM pulse */
+ 
+ 	/* position variable */
+@@ -1876,7 +1877,7 @@ void thread_gps(void) {
+ 		if (latest_msg == NMEA_RMC) { /* trigger sync only on RMC frames */
+ 
+ 			/* get UTC time for synchronization */
+-			i = lgw_gps_get(&utc_time, NULL, NULL);
++			i = lgw_gps_get(&utc_time, &ppm_gps, NULL, NULL);
+ 			if (i != LGW_GPS_SUCCESS) {
+ 				MSG("WARNING: [gps] could not get UTC time from GPS\n");
+ 				continue;
+@@ -1893,7 +1894,7 @@ void thread_gps(void) {
+ 
+ 			/* try to update time reference with the new UTC & timestamp */
+ 			pthread_mutex_lock(&mx_timeref);
+-			i = lgw_gps_sync(&time_reference_gps, trig_tstamp, utc_time);
++			i = lgw_gps_sync(&time_reference_gps, trig_tstamp, utc_time, ppm_gps);
+ 			pthread_mutex_unlock(&mx_timeref);
+ 			if (i != LGW_GPS_SUCCESS) {
+ 				MSG("WARNING: [gps] GPS out of sync, keeping previous time reference\n");
+@@ -1901,7 +1902,7 @@ void thread_gps(void) {
+ 			}
+ 
+ 			/* update gateway coordinates */
+-			i = lgw_gps_get(NULL, &coord, &gpserr);
++			i = lgw_gps_get(NULL, NULL, &coord, &gpserr);
+ 			pthread_mutex_lock(&mx_meas_gps);
+ 			if (i == LGW_GPS_SUCCESS) {
+ 				gps_coord_valid = true;
+diff --git a/poly_pkt_fwd/Makefile b/poly_pkt_fwd/Makefile
+index 66ec746..848993a 100644
+--- a/poly_pkt_fwd/Makefile
++++ b/poly_pkt_fwd/Makefile
+@@ -36,19 +36,19 @@ LGW_INC += $(LGW_PATH)/inc/loragw_gps.h
+ ### Linking options
+ 
+ ifeq ($(CFG_SPI),native)
+-  LIBS := -lloragw -lrt -lpthread
++  LIBS := -lloragw -lrt -lpthread -lm
+ else ifeq ($(CFG_SPI),ftdi)
+-  LIBS := -lloragw -lrt -lpthread -lmpsse
++  LIBS := -lloragw -lrt -lpthread -lmpsse -lm
+ else ifeq ($(CFG_SPI),mac)
+-    LIBS := -lloragw -lpthread -lmpsse
++    LIBS := -lloragw -lpthread -lmpsse -lm
+ else
+   # keep compatibility with SX1301 HAL version 1.2.x and bellow
+   ifeq ($(LGW_PHY),native)
+-    LIBS := -lloragw -lrt -lpthread
++    LIBS := -lloragw -lrt -lpthread -lm
+   else ifeq ($(LGW_PHY),ftdi)
+-    LIBS := -lloragw -lrt -lpthread -lmpsse
++    LIBS := -lloragw -lrt -lpthread -lmpsse -lm
+   else ifeq ($(LGW_PHY),mac)
+-    LIBS := -lloragw -lpthread -lmpsse
++    LIBS := -lloragw -lpthread -lmpsse -lm
+   else
+     $(error [error] Can't find configuration for SPI phy)
+   endif
+diff --git a/poly_pkt_fwd/src/poly_pkt_fwd.c b/poly_pkt_fwd/src/poly_pkt_fwd.c
+index 4e29eda..c478bbe 100644
+--- a/poly_pkt_fwd/src/poly_pkt_fwd.c
++++ b/poly_pkt_fwd/src/poly_pkt_fwd.c
+@@ -243,11 +243,13 @@ static char email[40]       = "";                /* used for contact email */
+ static char description[64] = "";                /* used for free form description */
+ 
+ /* data buffers for not sent packets */
++#ifdef COPY_PACKET
+ static uint8_t not_sent_buff[MAX_PACKET_NUMBER][TX_BUFF_SIZE]; /* buffer to compose the upstream packet which weren't sent */
+ static int not_sent_buff_index[MAX_PACKET_NUMBER];
+ static int not_sent_cntr = 0;
+ static int bOverflowNotSentPackets = 0;
+ #endif
++
+ /* -------------------------------------------------------------------------- */
+ /* --- MAC OSX Extensions  -------------------------------------------------- */
+ 
+@@ -2531,6 +2533,7 @@ void thread_gps(void) {
+ 	/* variables for PPM pulse GPS synchronization */
+ 	enum gps_msg latest_msg; /* keep track of latest NMEA message parsed */
+ 	struct timespec utc_time; /* UTC time associated with PPS pulse */
++    struct timespec ppm_gps;
+ 	uint32_t trig_tstamp; /* concentrator timestamp associated with PPM pulse */
+ 	
+ 	/* position variable */
+@@ -2561,7 +2564,7 @@ void thread_gps(void) {
+ 		if (latest_msg == NMEA_RMC) { /* trigger sync only on RMC frames */
+ 			
+ 			/* get UTC time for synchronization */
+-			i = lgw_gps_get(&utc_time, NULL, NULL);
++			i = lgw_gps_get(&utc_time, &ppm_gps, NULL, NULL);
+ 			if (i != LGW_GPS_SUCCESS) {
+ 				MSG("WARNING: [gps] could not get UTC time from GPS\n");
+ 				continue;
+@@ -2588,7 +2591,7 @@ void thread_gps(void) {
+ 			
+ 			/* try to update time reference with the new UTC & timestamp */
+ 			pthread_mutex_lock(&mx_timeref);
+-			i = lgw_gps_sync(&time_reference_gps, trig_tstamp, utc_time);
++			i = lgw_gps_sync(&time_reference_gps, trig_tstamp, utc_time, ppm_gps);
+ 			pthread_mutex_unlock(&mx_timeref);
+ 			if (i != LGW_GPS_SUCCESS) {
+ 				MSG("WARNING: [gps] GPS out of sync, keeping previous time reference\n");
+@@ -2596,7 +2599,7 @@ void thread_gps(void) {
+ 			}
+ 			
+ 			/* update gateway coordinates */
+-			i = lgw_gps_get(NULL, &coord, &gpserr);
++			i = lgw_gps_get(NULL, NULL, &coord, &gpserr);
+ 			pthread_mutex_lock(&mx_meas_gps);
+ 			if (i == LGW_GPS_SUCCESS) {
+ 				gps_coord_valid = true;
